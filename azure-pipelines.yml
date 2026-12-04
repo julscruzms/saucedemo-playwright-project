@@ -36,9 +36,10 @@ steps:
   - script: npx playwright test
     displayName: 'Run Playwright tests'
     env:
-      SAUCE_USERNAME: $(sauce-username)
-      SAUCE_PASSWORD: $(sauce-password)
-      SAUCE_BASE_URL: $(sauce-base-url)
+      SAUCE_USERNAME_STANDARD: $(sauce-username-standard)
+      SAUCE_PASSWORD_STANDARD: $(sauce-password-standard)
+      SAUCE_USERNAME_LOCKEDOUT: $(sauce-username-lockedout)
+      SAUCE_PASSWORD_LOCKEDOUT: $(sauce-password-lockedout)
 
   # Publish JUnit XML to the Azure DevOps "Tests" tab
   - task: PublishTestResults@2
