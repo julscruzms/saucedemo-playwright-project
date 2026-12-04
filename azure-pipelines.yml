@@ -11,6 +11,10 @@ pr:
 pool:
   vmImage: 'ubuntu-latest'
 
+# Link the Variable Group to this pipeline
+variables:
+  - group: sauce-demo-secrets
+
 steps:
   - task: NodeTool@0
     inputs:
@@ -23,12 +27,20 @@ steps:
   - script: npx playwright install --with-deps
     displayName: 'Install Playwright browsers and OS dependencies'
 
+  #- script: npx playwright test
+  #  displayName: 'Run Playwright tests'
+  #  env:
+  #    CI: 'true'
+      
+  # Map Key Vault secrets to environment variables for Playwright
   - script: npx playwright test
     displayName: 'Run Playwright tests'
     env:
-      CI: 'true'
+      SAUCE_USERNAME: $(sauce-username)
+      SAUCE_PASSWORD: $(sauce-password)
+      SAUCE_BASE_URL: $(sauce-base-url)
 
-  # 1. Publish JUnit XML to the Azure DevOps "Tests" tab
+  # Publish JUnit XML to the Azure DevOps "Tests" tab
   - task: PublishTestResults@2
     condition: always()
     inputs:
@@ -38,7 +50,7 @@ steps:
       failTaskOnFailedTests: true
     displayName: 'Publish JUnit test results'
 
-  # 2. Upload HTML report & failure traces as a downloadable artifact
+  # Upload HTML report & failure traces as a downloadable artifact
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
