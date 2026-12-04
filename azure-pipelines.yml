@@ -28,6 +28,25 @@ steps:
     env:
       CI: 'true'
 
+  # 1. Publish JUnit XML to the Azure DevOps "Tests" tab
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testResultsFormat: 'JUnit'
+      testResultsFiles: 'test-results/junit-results.xml'
+      testRunTitle: 'Playwright SauceDemo Tests'
+      failTaskOnFailedTests: true
+    displayName: 'Publish JUnit test results'
+
+  # 2. Upload HTML report & failure traces as a downloadable artifact
+  - task: PublishPipelineArtifact@1
+    condition: always()
+    inputs:
+      targetPath: 'playwright-report'
+      artifact: 'playwright-html-report'
+      publishLocation: 'pipeline'
+    displayName: 'Publish Playwright HTML report'
+
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
