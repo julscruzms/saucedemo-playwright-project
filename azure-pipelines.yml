@@ -11,59 +11,114 @@ pr:
 pool:
   vmImage: 'ubuntu-latest'
 
-# Link the Variable Group to this pipeline
+# Global Variable Group accessible across all stages
 variables:
   - group: sauce-demo-secrets
 
-steps:
-  - task: NodeTool@0
-    inputs:
-      versionSpec: '20.x'
-    displayName: 'Install Node.js'
+stages:
+  # ==========================================
+  # STAGE 1: DEV (Runs automatically)
+  # ==========================================
+  - stage: DEV
+    displayName: 'Test on DEV'
+    jobs:
+      - deployment: RunDevTests
+        displayName: 'Run Playwright on DEV'
+        environment: 'DEV'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                # 1. Required in deployment jobs to pull your repo code
+                - checkout: self
 
-  - script: npm ci
-    displayName: 'Install dependencies'
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: '20.x'
+                  displayName: 'Install Node.js'
 
-  - script: npx playwright install --with-deps
-    displayName: 'Install Playwright browsers and OS dependencies'
+                - script: npm ci
+                  displayName: 'Install dependencies'
 
-  #- script: npx playwright test
-  #  displayName: 'Run Playwright tests'
-  #  env:
-  #    CI: 'true'
-      
-  # Map Key Vault secrets to environment variables for Playwright
-  - script: npx playwright test
-    displayName: 'Run Playwright tests'
-    env:
-      SAUCE_USERNAME_STANDARD: $(sauce-username-standard)
-      SAUCE_PASSWORD_STANDARD: $(sauce-password-standard)
-      SAUCE_USERNAME_LOCKEDOUT: $(sauce-username-lockedout)
-      SAUCE_PASSWORD_LOCKEDOUT: $(sauce-password-lockedout)
+                - script: npx playwright install --with-deps
+                  displayName: 'Install Playwright browsers and OS dependencies'
 
-  # Publish JUnit XML to the Azure DevOps "Tests" tab
-  - task: PublishTestResults@2
-    condition: always()
-    inputs:
-      testResultsFormat: 'JUnit'
-      testResultsFiles: 'test-results/junit-results.xml'
-      testRunTitle: 'Playwright SauceDemo Tests'
-      failTaskOnFailedTests: true
-    displayName: 'Publish JUnit test results'
+                - script: npx playwright test
+                  displayName: 'Run Playwright tests (DEV)'
+                  env:
+                    BASE_URL: 'https://saucedemo.com' # Example: override URL per stage
+                    SAUCE_USERNAME_STANDARD: $(sauce-username-standard)
+                    SAUCE_PASSWORD_STANDARD: $(sauce-password-standard)
+                    SAUCE_USERNAME_LOCKEDOUT: $(sauce-username-lockedout)
+                    SAUCE_PASSWORD_LOCKEDOUT: $(sauce-password-lockedout)
 
-  # Upload HTML report & failure traces as a downloadable artifact
-  - task: PublishPipelineArtifact@1
-    condition: always()
-    inputs:
-      targetPath: 'playwright-report'
-      artifact: 'playwright-html-report'
-      publishLocation: 'pipeline'
-    displayName: 'Publish Playwright HTML report'
+                - task: PublishTestResults@2
+                  condition: always()
+                  inputs:
+                    testResultsFormat: 'JUnit'
+                    testResultsFiles: 'test-results/junit-results.xml'
+                    testRunTitle: 'Playwright DEV Tests'
+                    failTaskOnFailedTests: true
+                  displayName: 'Publish DEV JUnit test results'
 
-  - task: PublishPipelineArtifact@1
-    condition: always()
-    inputs:
-      targetPath: 'playwright-report'
-      artifact: 'playwright-report'
-      publishLocation: 'pipeline'
-    displayName: 'Publish Playwright HTML report'
+                - task: PublishPipelineArtifact@1
+                  condition: always()
+                  inputs:
+                    targetPath: 'playwright-report'
+                    artifact: 'playwright-html-report-DEV' # Unique artifact name per stage
+                    publishLocation: 'pipeline'
+                  displayName: 'Publish DEV HTML report'
+
+  # ==========================================
+  # STAGE 2: TST (Gated by DEV success + TST Environment Approvals)
+  # ==========================================
+  - stage: TST
+    displayName: 'Test on TST'
+    dependsOn: DEV
+    condition: succeeded()
+    jobs:
+      - deployment: RunTstTests
+        displayName: 'Run Playwright on TST'
+        environment: 'TST' # Triggers Approvals/Checks set on the TST Environment
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: '20.x'
+                  displayName: 'Install Node.js'
+
+                - script: npm ci
+                  displayName: 'Install dependencies'
+
+                - script: npx playwright install --with-deps
+                  displayName: 'Install Playwright browsers and OS dependencies'
+
+                - script: npx playwright test
+                  displayName: 'Run Playwright tests (TST)'
+                  env:
+                    BASE_URL: 'https://saucedemo.com' # Example: override URL per stage
+                    SAUCE_USERNAME_STANDARD: $(sauce-username-standard)
+                    SAUCE_PASSWORD_STANDARD: $(sauce-password-standard)
+                    SAUCE_USERNAME_LOCKEDOUT: $(sauce-username-lockedout)
+                    SAUCE_PASSWORD_LOCKEDOUT: $(sauce-password-lockedout)
+
+                - task: PublishTestResults@2
+                  condition: always()
+                  inputs:
+                    testResultsFormat: 'JUnit'
+                    testResultsFiles: 'test-results/junit-results.xml'
+                    testRunTitle: 'Playwright TST Tests'
+                    failTaskOnFailedTests: true
+                  displayName: 'Publish TST JUnit test results'
+
+                - task: PublishPipelineArtifact@1
+                  condition: always()
+                  inputs:
+                    targetPath: 'playwright-report'
+                    artifact: 'playwright-html-report-TST' # Unique artifact name per stage
+                    publishLocation: 'pipeline'
+                  displayName: 'Publish TST HTML report'
