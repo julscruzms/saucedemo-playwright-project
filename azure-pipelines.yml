@@ -75,7 +75,8 @@ stages:
   - stage: TST
     displayName: 'Test on TST'
     dependsOn: DEV
-    condition: succeeded()
+    # Skip TST on Pull Requests; only run when merged to main
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - deployment: RunTstTests
         displayName: 'Run Playwright on TST'
