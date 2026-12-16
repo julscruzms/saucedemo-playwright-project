@@ -29,31 +29,29 @@ stages:
           runOnce:
             deploy:
               steps:
-                # 1. Required in deployment jobs to pull your repo code & Dockerfile
+                # 1. Required in deployment jobs to pull your repo code
                 - checkout: self
 
-                # 2. Build Docker image (replaces NodeTool, npm ci, and playwright install)
-                - script: docker build -t playwright-tests:$(Build.BuildId) .
-                  displayName: 'Build Playwright Docker image'
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: '20.x'
+                  displayName: 'Install Node.js'
 
-                # 3. Run Playwright inside Docker container (replaces npx playwright test)
-                - script: |
-                    mkdir -p $(System.DefaultWorkingDirectory)/playwright-report
-                    mkdir -p $(System.DefaultWorkingDirectory)/test-results
+                - script: npm ci
+                  displayName: 'Install dependencies'
 
-                    docker run --rm \
-                      --ipc=host \
-                      -e BASE_URL="https://saucedemo.com" \
-                      -e SAUCE_USERNAME_STANDARD="$(sauce-username-standard)" \
-                      -e SAUCE_PASSWORD_STANDARD="$(sauce-password-standard)" \
-                      -e SAUCE_USERNAME_LOCKEDOUT="$(sauce-username-lockedout)" \
-                      -e SAUCE_PASSWORD_LOCKEDOUT="$(sauce-password-lockedout)" \
-                      -v $(System.DefaultWorkingDirectory)/playwright-report:/app/playwright-report \
-                      -v $(System.DefaultWorkingDirectory)/test-results:/app/test-results \
-                      playwright-tests:$(Build.BuildId)
-                  displayName: 'Run Playwright tests in Docker (DEV)'
+                - script: npx playwright install --with-deps
+                  displayName: 'Install Playwright browsers and OS dependencies'
 
-                # 4. Keep your existing publishing tasks unchanged
+                - script: npx playwright test
+                  displayName: 'Run Playwright tests (DEV)'
+                  env:
+                    BASE_URL: 'https://saucedemo.com' # Example: override URL per stage
+                    SAUCE_USERNAME_STANDARD: $(sauce-username-standard)
+                    SAUCE_PASSWORD_STANDARD: $(sauce-password-standard)
+                    SAUCE_USERNAME_LOCKEDOUT: $(sauce-username-lockedout)
+                    SAUCE_PASSWORD_LOCKEDOUT: $(sauce-password-lockedout)
+
                 - task: PublishTestResults@2
                   condition: always()
                   inputs:
@@ -67,7 +65,7 @@ stages:
                   condition: always()
                   inputs:
                     targetPath: 'playwright-report'
-                    artifact: 'playwright-html-report-DEV'
+                    artifact: 'playwright-html-report-DEV' # Unique artifact name per stage
                     publishLocation: 'pipeline'
                   displayName: 'Publish DEV HTML report'
 
@@ -77,35 +75,37 @@ stages:
   - stage: TST
     displayName: 'Test on TST'
     dependsOn: DEV
+    # Skip TST on Pull Requests; only run when merged to main
     condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - deployment: RunTstTests
         displayName: 'Run Playwright on TST'
-        environment: 'TST'
+        environment: 'TST' # Triggers Approvals/Checks set on the TST Environment
         strategy:
           runOnce:
             deploy:
               steps:
                 - checkout: self
 
-                - script: docker build -t playwright-tests:$(Build.BuildId) .
-                  displayName: 'Build Playwright Docker image'
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: '20.x'
+                  displayName: 'Install Node.js'
 
-                - script: |
-                    mkdir -p $(System.DefaultWorkingDirectory)/playwright-report
-                    mkdir -p $(System.DefaultWorkingDirectory)/test-results
+                - script: npm ci
+                  displayName: 'Install dependencies'
 
-                    docker run --rm \
-                      --ipc=host \
-                      -e BASE_URL="https://saucedemo.com" \
-                      -e SAUCE_USERNAME_STANDARD="$(sauce-username-standard)" \
-                      -e SAUCE_PASSWORD_STANDARD="$(sauce-password-standard)" \
-                      -e SAUCE_USERNAME_LOCKEDOUT="$(sauce-username-lockedout)" \
-                      -e SAUCE_PASSWORD_LOCKEDOUT="$(sauce-password-lockedout)" \
-                      -v $(System.DefaultWorkingDirectory)/playwright-report:/app/playwright-report \
-                      -v $(System.DefaultWorkingDirectory)/test-results:/app/test-results \
-                      playwright-tests:$(Build.BuildId)
-                  displayName: 'Run Playwright tests in Docker (TST)'
+                - script: npx playwright install --with-deps
+                  displayName: 'Install Playwright browsers and OS dependencies'
+
+                - script: npx playwright test
+                  displayName: 'Run Playwright tests (TST)'
+                  env:
+                    BASE_URL: 'https://saucedemo.com' # Example: override URL per stage
+                    SAUCE_USERNAME_STANDARD: $(sauce-username-standard)
+                    SAUCE_PASSWORD_STANDARD: $(sauce-password-standard)
+                    SAUCE_USERNAME_LOCKEDOUT: $(sauce-username-lockedout)
+                    SAUCE_PASSWORD_LOCKEDOUT: $(sauce-password-lockedout)
 
                 - task: PublishTestResults@2
                   condition: always()
@@ -120,6 +120,6 @@ stages:
                   condition: always()
                   inputs:
                     targetPath: 'playwright-report'
-                    artifact: 'playwright-html-report-TST'
+                    artifact: 'playwright-html-report-TST' # Unique artifact name per stage
                     publishLocation: 'pipeline'
                   displayName: 'Publish TST HTML report'
