@@ -1,0 +1,60 @@
+# Prevent this pipeline from running on every commit or PR
+trigger: none
+pr: none
+
+# Scheduled trigger (Cron syntax evaluates in UTC)
+schedules:
+  - cron: '0 17 * * *' # Runs daily at 17:00 UTC (1:00 AM Manila / PHT)
+    displayName: 'Nightly Playwright Docker Run'
+    branches:
+      include:
+        - main
+    always: true # Runs even if no new commits were pushed that day
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - group: sauce-demo-secrets
+
+jobs:
+  - job: NightlyPlaywrightTests
+    displayName: 'Run Nightly Dockerized Playwright Suite'
+    steps:
+      - checkout: self
+
+      - script: docker build -t playwright-tests:nightly-$(Build.BuildId) .
+        displayName: 'Build Playwright Docker image'
+
+      - script: |
+          mkdir -p $(System.DefaultWorkingDirectory)/playwright-report
+          mkdir -p $(System.DefaultWorkingDirectory)/test-results
+
+          docker run --rm \
+            --ipc=host \
+            -e BASE_URL="https://saucedemo.com" \
+            -e SAUCE_USERNAME_STANDARD="$(sauce-username-standard)" \
+            -e SAUCE_PASSWORD_STANDARD="$(sauce-password-standard)" \
+            -e SAUCE_USERNAME_LOCKEDOUT="$(sauce-username-lockedout)" \
+            -e SAUCE_PASSWORD_LOCKEDOUT="$(sauce-password-lockedout)" \
+            -v $(System.DefaultWorkingDirectory)/playwright-report:/app/playwright-report \
+            -v $(System.DefaultWorkingDirectory)/test-results:/app/test-results \
+            playwright-tests:nightly-$(Build.BuildId)
+        displayName: 'Run Playwright tests in Docker (Nightly)'
+
+      - task: PublishTestResults@2
+        condition: always()
+        inputs:
+          testResultsFormat: 'JUnit'
+          testResultsFiles: 'test-results/junit-results.xml'
+          testRunTitle: 'Playwright Nightly Tests'
+          failTaskOnFailedTests: true
+        displayName: 'Publish Nightly JUnit test results'
+
+      - task: PublishPipelineArtifact@1
+        condition: always()
+        inputs:
+          targetPath: 'playwright-report'
+          artifact: 'playwright-html-report-nightly'
+          publishLocation: 'pipeline'
+        displayName: 'Publish Nightly HTML report'
