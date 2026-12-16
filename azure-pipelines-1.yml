@@ -4,7 +4,7 @@ pr: none
 
 # Scheduled trigger (Cron syntax evaluates in UTC)
 schedules:
-  - cron: '0 7 * * *' # Runs daily at 07:00 UTC (3:00 PM Manila / PHT)
+  - cron: '0 8 * * *' # Runs daily at 08:00 UTC (3:00 PM Manila / PHT)
     displayName: 'Nightly Playwright Docker Run'
     branches:
       include:
