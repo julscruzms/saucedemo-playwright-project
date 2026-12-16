@@ -1,6 +1,6 @@
 # 1. Use Microsoft's official Playwright image (includes Node.js + Chromium, Firefox, WebKit)
 # IMPORTANT: Match the tag version (e.g., v1.50.0) to your @playwright/test version in package.json
-FROM https://microsoft.com
+FROM mcr.microsoft.com/playwright:v1.63.0-noble
 
 # 2. Set the working directory inside the container
 WORKDIR /app
